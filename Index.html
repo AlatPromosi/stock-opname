@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stok Opname - Alat Promosi Bali</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Open Sans', sans-serif; background-color: #111827; color: #F9FAFB; }
+    .tap-highlight-none { -webkit-tap-highlight-color: transparent; }
+  </style>
+</head>
+<body class="min-h-screen pb-24 select-none">
+
+  <!-- Layar Login PIN & Petugas -->
+  <div id="loginScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-[#111827] p-5">
+    <div class="w-full max-w-sm bg-gray-900 border border-gray-800 rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center gap-3 mb-5">
+        <div class="w-3 h-8 bg-[#E60000] rounded-full"></div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-white">STOK OPNAME</h1>
+          <p class="text-xs text-[#64748B]">Alat Promosi Bali • Mobile Input</p>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-gray-400 mb-1">Nama Petugas</label>
+          <select id="petugasInput" class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3.5 py-3 text-sm text-white focus:outline-none focus:border-[#E60000]">
+            <option value="Pak Rahmat">Pak Rahmat</option>
+            <option value="Mbak Dewi">Mbak Dewi</option>
+            <option value="Tim Gudang">Tim Gudang</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-gray-400 mb-1">PIN Akses</label>
+          <input id="pinInput" type="password" inputmode="numeric" placeholder="••••"
+            class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3.5 py-3 text-center text-lg tracking-widest text-white focus:outline-none focus:border-[#E60000]" />
+        </div>
+
+        <button onclick="loginApp()" class="w-full bg-[#E60000] hover:bg-red-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl transition">
+          Masuk & Muat Data
+        </button>
+        <p id="loginError" class="text-xs text-red-400 text-center hidden"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header Sticky -->
+  <header class="sticky top-0 z-30 bg-[#111827]/95 backdrop-blur border-b border-gray-800 px-4 py-3">
+    <div class="max-w-lg mx-auto">
+      <div class="flex items-center justify-between mb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#E60000]"></span>
+          <h2 class="font-bold text-sm text-white">Stok Opname Gudang</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="activePetugasBadge" class="text-[11px] bg-gray-800 text-gray-300 px-2.5 py-1 rounded-full"></span>
+          <button onclick="fetchSheetData()" class="text-xs bg-gray-800 hover:bg-gray-700 text-white px-2.5 py-1 rounded-lg">↻ Sync</button>
+        </div>
+      </div>
+
+      <!-- Pilih Tab & Filter Status -->
+      <div class="grid grid-cols-2 gap-2 mb-2">
+        <select id="tabSelect" onchange="changeTab()" class="bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#E60000]">
+          <option value="">Memuat tab...</option>
+        </select>
+
+        <select id="statusFilter" onchange="renderList()" class="bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-[#E60000]">
+          <option value="all">Semua Item</option>
+          <option value="uncounted">Belum Dihitung</option>
+          <option value="counted">Sudah Dihitung</option>
+        </select>
+      </div>
+
+      <!-- Kolom Pencarian -->
+      <div class="relative">
+        <input id="searchInput" type="text" oninput="renderList()" placeholder="Cari SKU, warna, atau nama produk..."
+          class="w-full bg-gray-900 border border-gray-700 rounded-xl pl-3.5 pr-9 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#E60000]" />
+        <button onclick="clearSearch()" class="absolute right-3 top-2.5 text-gray-400 text-sm">✕</button>
+      </div>
+
+      <!-- Ringkasan Progres -->
+      <div class="flex items-center justify-between text-[11px] text-[#64748B] mt-2 px-0.5">
+        <span id="progressText">0 / 0 item selesai</span>
+        <button onclick="openNewItemModal()" class="text-red-400 font-semibold hover:underline">+ Item Baru</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Daftar Produk -->
+  <main class="max-w-lg mx-auto px-4 pt-3 space-y-2.5" id="itemList">
+    <div class="text-center py-12 text-sm text-gray-500">Memuat data stok...</div>
+  </main>
+
+  <!-- Modal / Bottom Sheet Input Stok -->
+  <div id="inputModal" class="fixed inset-0 z-40 hidden bg-black/75 flex items-end sm:items-center justify-center">
+    <div class="w-full max-w-lg bg-gray-900 border-t sm:border border-gray-700 rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl animate-slide-up">
+      <div class="flex justify-between items-start gap-3 mb-3">
+        <div>
+          <span id="modalSkuBadge" class="inline-block text-[11px] font-mono bg-gray-800 text-gray-300 px-2 py-0.5 rounded mb-1">SKU</span>
+          <h3 id="modalTitle" class="font-bold text-base text-white leading-snug">Nama Produk</h3>
+          <p id="modalCurrentInfo" class="text-xs text-[#64748B] mt-0.5">Stok tercatat: 0</p>
+        </div>
+        <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-gray-800 text-gray-400 flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Form Item Baru (Muncul hanya jika tambah baru) -->
+      <div id="newItemFields" class="hidden space-y-2.5 mb-3">
+        <div class="grid grid-cols-2 gap-2">
+          <input id="newSkuInput" type="text" placeholder="SKU (opsional)" class="bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <input id="newKategoriInput" type="text" placeholder="Kategori (mis: Payung)" class="bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white" />
+        </div>
+        <input id="newNamaInput" type="text" placeholder="Nama lengkap produk..." class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white" />
+      </div>
+
+      <!-- Mode Tambah vs Timpa -->
+      <div class="grid grid-cols-2 gap-2 bg-gray-800 p-1 rounded-xl mb-3">
+        <button id="modeAddBtn" onclick="setMode('add')" class="py-2 rounded-lg text-xs font-bold transition bg-[#E60000] text-white">
+          + Tambah ke Stok
+        </button>
+        <button id="modeSetBtn" onclick="setMode('set')" class="py-2 rounded-lg text-xs font-bold transition text-gray-400">
+          = Timpa Total Baru
+        </button>
+      </div>
+
+      <!-- Input Angka Besar -->
+      <div class="mb-3">
+        <input id="qtyInput" type="number" inputmode="numeric" placeholder="0"
+          class="w-full bg-gray-950 border border-gray-700 rounded-2xl py-3.5 px-4 text-center text-3xl font-bold text-white focus:outline-none focus:border-[#E60000]" />
+      </div>
+
+      <!-- Tombol Tambah Cepat -->
+      <div class="grid grid-cols-5 gap-1.5 mb-3">
+        <button type="button" onclick="quickAdd(1)" class="bg-gray-800 hover:bg-gray-700 py-2.5 rounded-xl text-xs font-bold text-white">+1</button>
+        <button type="button" onclick="quickAdd(5)" class="bg-gray-800 hover:bg-gray-700 py-2.5 rounded-xl text-xs font-bold text-white">+5</button>
+        <button type="button" onclick="quickAdd(10)" class="bg-gray-800 hover:bg-gray-700 py-2.5 rounded-xl text-xs font-bold text-white">+10</button>
+        <button type="button" onclick="quickAdd(12)" class="bg-gray-800 hover:bg-gray-700 py-2.5 rounded-xl text-xs font-bold text-white">+12</button>
+        <button type="button" onclick="quickAdd(50)" class="bg-gray-800 hover:bg-gray-700 py-2.5 rounded-xl text-xs font-bold text-white">+50</button>
+      </div>
+
+      <!-- Catatan -->
+      <input id="catatanInput" type="text" placeholder="Catatan (opsional: mis. 2 pcs gagang lecet)"
+        class="w-full bg-gray-800 border border-gray-700 rounded-xl px-3.5 py-2.5 text-xs text-white mb-4 focus:outline-none focus:border-[#E60000]" />
+
+      <!-- Tombol Simpan -->
+      <button id="saveBtn" onclick="submitStock()" class="w-full bg-[#E60000] hover:bg-red-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl text-sm shadow-lg transition">
+        Simpan ke Spreadsheet
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notifikasi -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-gray-800 border border-gray-700 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-xl"></div>
+
+  <script>
+    // GANTI DENGAN URL DEPLOYMENT GOOGLE APPS SCRIPT ANDA
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxCwMh8byyRWBkSbTaYUGSEkfmaovtxtZCbw08MLH2ajxYMJ7eUnD0wP5AehxJVCkh8/exec";
+
+    let state = {
+      pin: localStorage.getItem("opname_pin") || "",
+      petugas: localStorage.getItem("opname_petugas") || "Pak Rahmat",
+      tabs: [],
+      activeTab: "",
+      items: [],
+      selectedItem: null,
+      isNewItem: false,
+      mode: "add"
+    };
+
+    window.onload = () => {
+      document.getElementById("petugasInput").value = state.petugas;
+      if (state.pin) {
+        document.getElementById("pinInput").value = state.pin;
+        loginApp();
+      }
+    };
+
+    async function loginApp() {
+      const pin = document.getElementById("pinInput").value.trim();
+      const petugas = document.getElementById("petugasInput").value;
+      if (!pin) return showLoginError("Masukkan PIN terlebih dahulu.");
+
+      state.pin = pin;
+      state.petugas = petugas;
+      localStorage.setItem("opname_pin", pin);
+      localStorage.setItem("opname_petugas", petugas);
+
+      document.getElementById("activePetugasBadge").textContent = petugas;
+      const ok = await fetchSheetData();
+      if (ok) {
+        document.getElementById("loginScreen").classList.add("hidden");
+      }
+    }
+
+    function showLoginError(msg) {
+      const el = document.getElementById("loginError");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+    }
+
+    async function fetchSheetData(tabName = "") {
+      showToast("Menyinkronkan data...");
+      try {
+        const url = `${GAS_URL}?pin=${encodeURIComponent(state.pin)}&tab=${encodeURIComponent(tabName)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.status !== "success") {
+          showLoginError(data.message || "Gagal memuat data.");
+          showToast(data.message || "Error");
+          return false;
+        }
+
+        state.tabs = data.tabs;
+        state.activeTab = data.activeTab;
+        state.items = data.items;
+
+        localStorage.setItem(`opname_cache_${state.activeTab}`, JSON.stringify(data.items));
+        renderTabs();
+        renderList();
+        showToast("Data tersinkron");
+        return true;
+      } catch (err) {
+        // Fallback offline dari cache lokal jika koneksi putus
+        const cached = localStorage.getItem(`opname_cache_${tabName || state.activeTab}`);
+        if (cached) {
+          state.items = JSON.parse(cached);
+          renderList();
+          showToast("Mode offline (menampilkan cache)");
+          return true;
+        }
+        showLoginError("Gagal terhubung ke server Apps Script.");
+        return false;
+      }
+    }
+
+    function renderTabs() {
+      const select = document.getElementById("tabSelect");
+      select.innerHTML = state.tabs.map(t =>
+        `<option value="${t}" ${t === state.activeTab ? "selected" : ""}>Tab: ${t}</option>`
+      ).join("");
+    }
+
+    function changeTab() {
+      const tab = document.getElementById("tabSelect").value;
+      fetchSheetData(tab);
+    }
+
+    function clearSearch() {
+      document.getElementById("searchInput").value = "";
+      renderList();
+    }
+
+    function renderList() {
+      const query = document.getElementById("searchInput").value.toLowerCase().trim();
+      const statusFilter = document.getElementById("statusFilter").value;
+      const container = document.getElementById("itemList");
+
+      const countedTotal = state.items.filter(i => i.updateTerakhir).length;
+      document.getElementById("progressText").textContent = `${countedTotal} / ${state.items.length} item sudah dihitung`;
+
+      const filtered = state.items.filter(item => {
+        const matchText = !query ||
+          item.nama.toLowerCase().includes(query) ||
+          item.sku.toLowerCase().includes(query) ||
+          item.kategori.toLowerCase().includes(query);
+
+        const isCounted = Boolean(item.updateTerakhir);
+        const matchStatus =
+          statusFilter === "all" ||
+          (statusFilter === "counted" && isCounted) ||
+          (statusFilter === "uncounted" && !isCounted);
+
+        return matchText && matchStatus;
+      });
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center py-10 text-xs text-gray-500">Tidak ada produk yang cocok.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map((item, idx) => {
+        const isCounted = Boolean(item.updateTerakhir);
+        return `
+          <div onclick='openEditModal(${JSON.stringify(item).replace(/'/g, "&#39;")})'
+            class="bg-gray-900 border ${isCounted ? "border-emerald-800/70" : "border-gray-800"} active:border-[#E60000] rounded-2xl p-3.5 flex items-center justify-between gap-3 cursor-pointer transition">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 mb-1">
+                ${isCounted
+                  ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>`
+                  : `<span class="w-2 h-2 rounded-full bg-gray-600"></span>`}
+                <span class="text-[11px] font-mono text-gray-400">${item.sku || "TANPA-SKU"}</span>
+                ${item.kategori ? `<span class="text-[10px] bg-gray-800 text-gray-300 px-1.5 py-0.5 rounded">${item.kategori}</span>` : ""}
+              </div>
+              <p class="text-sm font-semibold text-white leading-snug break-words">${item.nama}</p>
+              ${item.catatan ? `<p class="text-[11px] text-amber-400 mt-1">Catatan: ${item.catatan}</p>` : ""}
+              ${item.updateTerakhir ? `<p class="text-[10px] text-[#64748B] mt-1">Update: ${item.updateTerakhir} (${item.petugas})</p>` : ""}
+            </div>
+            <div class="text-right shrink-0 bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 min-w-[68px]">
+              <span class="block text-[10px] text-[#64748B]">Stok</span>
+              <span class="text-lg font-bold ${isCounted ? "text-emerald-400" : "text-white"}">${item.jumlah}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openEditModal(item) {
+      state.selectedItem = item;
+      state.isNewItem = false;
+      document.getElementById("newItemFields").classList.add("hidden");
+      document.getElementById("modalSkuBadge").textContent = item.sku || "TANPA SKU";
+      document.getElementById("modalTitle").textContent = item.nama;
+      document.getElementById("modalCurrentInfo").textContent = `Stok saat ini: ${item.jumlah} pcs`;
+      document.getElementById("qtyInput").value = "";
+      document.getElementById("catatanInput").value = item.catatan || "";
+      setMode("add");
+      document.getElementById("inputModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("qtyInput").focus(), 100);
+    }
+
+    function openNewItemModal() {
+      state.selectedItem = null;
+      state.isNewItem = true;
+      document.getElementById("newItemFields").classList.remove("hidden");
+      document.getElementById("newSkuInput").value = "";
+      document.getElementById("newKategoriInput").value = state.activeTab;
+      document.getElementById("newNamaInput").value = "";
+      document.getElementById("modalSkuBadge").textContent = "ITEM BARU";
+      document.getElementById("modalTitle").textContent = `Tambah ke ${state.activeTab}`;
+      document.getElementById("modalCurrentInfo").textContent = "Baris baru akan ditambahkan di bawah";
+      document.getElementById("qtyInput").value = "";
+      document.getElementById("catatanInput").value = "";
+      setMode("set");
+      document.getElementById("inputModal").classList.remove("hidden");
+    }
+
+    function closeModal() {
+      document.getElementById("inputModal").classList.add("hidden");
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      const addBtn = document.getElementById("modeAddBtn");
+      const setBtn = document.getElementById("modeSetBtn");
+      if (mode === "add") {
+        addBtn.className = "py-2 rounded-lg text-xs font-bold transition bg-[#E60000] text-white";
+        setBtn.className = "py-2 rounded-lg text-xs font-bold transition text-gray-400";
+      } else {
+        setBtn.className = "py-2 rounded-lg text-xs font-bold transition bg-[#E60000] text-white";
+        addBtn.className = "py-2 rounded-lg text-xs font-bold transition text-gray-400";
+      }
+    }
+
+    function quickAdd(val) {
+      const input = document.getElementById("qtyInput");
+      const current = Number(input.value) || 0;
+      input.value = current + val;
+    }
+
+    async function submitStock() {
+      const qtyVal = document.getElementById("qtyInput").value;
+      if (qtyVal === "") return showToast("Masukkan angka jumlah terlebih dahulu");
+
+      const saveBtn = document.getElementById("saveBtn");
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Menyimpan...";
+
+      const payload = {
+        pin: state.pin,
+        tab: state.activeTab,
+        mode: state.mode,
+        qty: Number(qtyVal),
+        petugas: state.petugas,
+        catatan: document.getElementById("catatanInput").value.trim(),
+        sku: state.isNewItem ? document.getElementById("newSkuInput").value.trim() : state.selectedItem.sku,
+        kategori: state.isNewItem ? document.getElementById("newKategoriInput").value.trim() : state.selectedItem.kategori,
+        nama: state.isNewItem ? document.getElementById("newNamaInput").value.trim() : state.selectedItem.nama
+      };
+
+      if (state.isNewItem && !payload.nama) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Simpan ke Spreadsheet";
+        return showToast("Nama produk wajib diisi");
+      }
+
+      try {
+        const res = await fetch(GAS_URL, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+
+        if (result.status === "success") {
+          closeModal();
+          showToast(`Tersimpan! Total: ${result.finalQty}`);
+          await fetchSheetData(state.activeTab);
+        } else {
+          showToast(result.message || "Gagal menyimpan");
+        }
+      } catch (err) {
+        showToast("Koneksi terputus, coba tekan simpan lagi.");
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Simpan ke Spreadsheet";
+      }
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.remove("hidden");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add("hidden"), 2500);
+    }
+  </script>
+</body>
+</html>
